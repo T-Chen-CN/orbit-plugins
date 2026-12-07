@@ -1,7 +1,7 @@
 {
   "name": "orbit",
   "displayName": "Orbit 星轨协作",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Official Orbit (星轨协作) plugin for Cursor: connect to your self-hosted Orbit workspace with one browser OAuth 2.1 login, manage tasks, Gantt schedules, workload, and explicit Git attribution.",
   "author": {
     "name": "Orbit Team",

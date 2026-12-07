@@ -9,4 +9,4 @@
 
 ## 快速连接
 - 首次使用时调用 `orbit_connect` 并传入你的 Orbit 服务器地址（例如 `https://orbit.your-company.com`），将返回的授权链接直接交给用户在系统浏览器中打开并同意 OAuth 2.1 授权（严禁使用内置浏览器代开）。
-- 完整 33 个工具分类与协作 SOP 见 `skills/orbit/SKILL.md`。
+- 完整 33 个工具分类与协作 SOP 总纲见 `skills/orbit/SKILL.md`（按场景拆分在 `skills/orbit/references/*.md`，也可直接读取 MCP Resource `orbit://docs/skill` 及各专题资源）。
