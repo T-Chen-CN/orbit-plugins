@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Official Orbit (星轨协作) AI Agent plugins for desktop harnesses.",
-    "version": "1.5.3"
+    "version": "1.5.4"
   },
   "plugins": [
     {
       "name": "orbit",
       "source": "./",
       "description": "Connect Claude Code to your self-hosted Orbit R&D platform: manage tasks, Gantt schedules, blockers, workload, time reports, and explicit Git attribution via OAuth 2.1.",
-      "version": "1.5.3",
+      "version": "1.5.4",
       "category": "productivity"
     }
   ]

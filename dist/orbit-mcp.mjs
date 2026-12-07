@@ -15676,7 +15676,7 @@ function createOrbitBridgeServer(options) {
 }
 
 // packages/orbit-mcp/src/index.ts
-var VERSION = true ? "1.5.3" : "1.5.3";
+var VERSION = true ? "1.5.4" : "1.5.4";
 function printHelp() {
   console.error(`Orbit Official MCP Connector v${VERSION}
 

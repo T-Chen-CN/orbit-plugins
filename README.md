@@ -2,7 +2,7 @@
 
 一套开箱即用、免 npm 的跨桌面端官方插件，内置单文件零依赖 OAuth 2.1 连接器（`dist/orbit-mcp.mjs`）、全量 33 个研发协作工具 SOP、协作规范与高频斜杠指令。
 
-> 本仓库由主仓库 [https://github.com/T-Chen-CN/orbit-collab](https://github.com/T-Chen-CN/orbit-collab) 在发版时自动构建同步（当前版本 `v1.5.3`）。
+> 本仓库由主仓库 [https://github.com/T-Chen-CN/orbit-collab](https://github.com/T-Chen-CN/orbit-collab) 在发版时自动构建同步（当前版本 `v1.5.4`）。
 
 ## 推荐接入方式：直接发一句话给你的 AI 助手（免敲终端）
 
@@ -18,7 +18,7 @@
 
 ## 图形一键安装（桌面端原生入口）
 
-- **Claude Desktop**：前往 [Orbit Releases](https://github.com/T-Chen-CN/orbit-collab/releases) 下载 `orbit-desktop-v1.5.3.mcpb`，双击即可零配置安装（弹窗可直接填入 Orbit 地址）。
+- **Claude Desktop**：前往 [Orbit Releases](https://github.com/T-Chen-CN/orbit-collab/releases) 下载 `orbit-desktop-v1.5.4.mcpb`，双击即可零配置安装（弹窗可直接填入 Orbit 地址）。
 - **Cursor / VS Code**：在你的 Orbit 实例网页端「AI 插件与接入中心」直接点击「一键安装到 Cursor / VS Code」深链按钮。
 
 <details>
