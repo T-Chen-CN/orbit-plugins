@@ -14595,6 +14595,12 @@ function openSystemBrowser(url) {
 }
 
 // packages/orbit-mcp/src/oauth-client.ts
+var OAuthSessionCancelledError = class extends Error {
+  constructor(message = "\u672C\u6B21 OAuth \u6388\u6743\u4F1A\u8BDD\u5DF2\u53D6\u6D88\u3002") {
+    super(message);
+    this.name = "OAuthSessionCancelledError";
+  }
+};
 function createPkcePair() {
   const verifier = crypto.randomBytes(32).toString("base64url");
   const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
@@ -14687,26 +14693,46 @@ async function discoverOAuthMetadata(serverUrl, fetchImpl = fetch) {
     mcpEndpoint
   };
 }
-async function performOAuthLogin(options) {
+async function startOAuthLoginSession(options) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const openBrowserImpl = options.openBrowserImpl ?? openSystemBrowser;
-  const timeoutMs = options.timeoutMs ?? 18e4;
+  const timeoutMs = options.timeoutMs ?? 3e5;
   const clientName = options.clientName?.trim() || "Orbit Official Plugin";
   const scope = options.scope?.trim() || "read write";
   const meta = await discoverOAuthMetadata(options.serverUrl, fetchImpl);
   const { verifier, challenge } = createPkcePair();
   const state = crypto.randomBytes(20).toString("base64url");
+  let settled = false;
   let resolveCallback;
   let rejectCallback;
   const callbackPromise = new Promise((resolve, reject) => {
-    resolveCallback = resolve;
-    rejectCallback = reject;
+    resolveCallback = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    rejectCallback = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
   });
   const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
     if (reqUrl.pathname !== "/callback") {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", Connection: "close" });
       res.end("Not Found");
+      return;
+    }
+    if (settled) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", Connection: "close" });
+      res.end(
+        renderCallbackHtml(
+          true,
+          "\u6388\u6743\u56DE\u8C03\u5DF2\u5904\u7406",
+          "\u672C\u6B21\u6388\u6743\u56DE\u8C03\u5DF2\u5B8C\u6210\u5904\u7406\uFF0C\u4F60\u53EF\u4EE5\u5173\u95ED\u6B64\u9875\u9762\u5E76\u8FD4\u56DE AI \u5DE5\u5177\u3002"
+        )
+      );
       return;
     }
     const errCode = reqUrl.searchParams.get("error");
@@ -14715,29 +14741,29 @@ async function performOAuthLogin(options) {
     const code = reqUrl.searchParams.get("code") ?? "";
     if (errCode) {
       const msg = errDesc || (errCode === "access_denied" ? "\u4F60\u5DF2\u53D6\u6D88\u672C\u6B21\u6388\u6743\u3002" : errCode);
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", Connection: "close" });
       res.end(renderCallbackHtml(false, "\u6388\u6743\u672A\u5B8C\u6210", msg));
       rejectCallback(new Error(`Orbit OAuth \u6388\u6743\u5931\u8D25\uFF1A${msg}`));
       return;
     }
     if (!returnedState || !timingSafeEqualStr(returnedState, state)) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
+      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8", Connection: "close" });
       res.end(renderCallbackHtml(false, "\u72B6\u6001\u6821\u9A8C\u5931\u8D25", "OAuth state \u53C2\u6570\u4E0D\u5339\u914D\uFF0C\u8BF7\u91CD\u65B0\u53D1\u8D77\u8FDE\u63A5\u3002"));
       rejectCallback(new Error("OAuth state \u6821\u9A8C\u5931\u8D25\uFF0C\u53EF\u80FD\u5B58\u5728\u8DE8\u7AD9\u91CD\u653E\u8BF7\u6C42\u3002"));
       return;
     }
     if (!code) {
-      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
+      res.writeHead(400, { "Content-Type": "text/html; charset=utf-8", Connection: "close" });
       res.end(renderCallbackHtml(false, "\u7F3A\u5C11\u6388\u6743\u7801", "\u56DE\u8C03\u8BF7\u6C42\u4E2D\u672A\u5305\u542B authorization code\u3002"));
       rejectCallback(new Error("OAuth \u56DE\u8C03\u7F3A\u5C11\u6388\u6743\u7801\u3002"));
       return;
     }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", Connection: "close" });
     res.end(
       renderCallbackHtml(
         true,
         "Orbit \u6388\u6743\u6210\u529F",
-        "\u672C\u5730\u8FDE\u63A5\u5668\u5DF2\u83B7\u53D6\u4E13\u5C5E OAuth 2.1 \u8BBF\u95EE\u51ED\u8BC1\u3002\u4F60\u53EF\u4EE5\u5173\u95ED\u6B64\u9875\u9762\u5E76\u8FD4\u56DE\u684C\u9762\u7AEF AI \u5DE5\u5177\u7EE7\u7EED\u4F7F\u7528\u3002"
+        "\u672C\u5730\u8FDE\u63A5\u5668\u5DF2\u83B7\u53D6\u4E13\u5C5E OAuth 2.1 \u8BBF\u95EE\u51ED\u8BC1\u3002\u4F60\u53EF\u4EE5\u5173\u95ED\u6B64\u9875\u9762\u5E76\u8FD4\u56DE AI \u5BA2\u6237\u7AEF\u7EE7\u7EED\u4F7F\u7528\u3002"
       )
     );
     resolveCallback({ code });
@@ -14746,9 +14772,23 @@ async function performOAuthLogin(options) {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => resolve());
   });
+  let closed = false;
+  let timer = null;
+  const closeServer = async () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (closed) return;
+    closed = true;
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(() => resolve()));
+  };
   const port = server.address().port;
   const redirectUri = `http://127.0.0.1:${port}/callback`;
-  let timer = null;
+  let clientId = "";
+  let authUrlStr = "";
+  let browserOpened = false;
   try {
     const regRes = await fetchImpl(meta.registrationEndpoint, {
       method: "POST",
@@ -14767,7 +14807,7 @@ async function performOAuthLogin(options) {
     if (!regJson.client_id) {
       throw new Error("Orbit OAuth \u6CE8\u518C\u54CD\u5E94\u7F3A\u5C11 client_id\u3002");
     }
-    const clientId = regJson.client_id;
+    clientId = regJson.client_id;
     const authUrl = new URL(meta.authorizationEndpoint);
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("client_id", clientId);
@@ -14777,52 +14817,81 @@ async function performOAuthLogin(options) {
     authUrl.searchParams.set("scope", scope);
     authUrl.searchParams.set("state", state);
     authUrl.searchParams.set("resource", meta.mcpEndpoint);
-    options.onAuthUrl?.(authUrl.toString());
-    const opened = await openBrowserImpl(authUrl.toString());
-    if (!opened) {
-      throw new Error(
-        `\u65E0\u6CD5\u81EA\u52A8\u62C9\u8D77\u7CFB\u7EDF\u6D4F\u89C8\u5668\u3002\u8BF7\u624B\u52A8\u5728\u6D4F\u89C8\u5668\u6253\u5F00\u4EE5\u4E0B\u94FE\u63A5\u5B8C\u6210\u6388\u6743\u540E\u91CD\u8BD5\uFF1A${authUrl.toString()}`
-      );
+    authUrlStr = authUrl.toString();
+    options.onAuthUrl?.(authUrlStr);
+    if (options.openBrowser === true) {
+      browserOpened = await openBrowserImpl(authUrlStr).catch(() => false);
     }
-    const timeoutPromise = new Promise((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new Error(`\u7B49\u5F85\u6D4F\u89C8\u5668 OAuth \u6388\u6743\u8D85\u65F6\uFF08>${Math.round(timeoutMs / 1e3)} \u79D2\uFF09\uFF0C\u8BF7\u91CD\u65B0\u53D1\u8D77\u8FDE\u63A5\u3002`));
-      }, timeoutMs);
-    });
-    const { code } = await Promise.race([callbackPromise, timeoutPromise]);
-    const body = new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      code_verifier: verifier,
-      client_id: clientId,
-      redirect_uri: redirectUri,
-      resource: meta.mcpEndpoint
-    });
-    const tokenRes = await fetchImpl(meta.tokenEndpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json"
-      },
-      body: body.toString()
-    });
-    const tokenJson = await tokenRes.json().catch(() => ({}));
-    if (!tokenRes.ok || !tokenJson.access_token) {
-      throw new Error(
-        `\u6362\u53D6 Orbit \u8BBF\u95EE\u4EE4\u724C\u5931\u8D25\uFF1A${tokenJson.error_description || tokenJson.error || `HTTP ${tokenRes.status}`}`
-      );
-    }
-    return {
-      clientId,
-      accessToken: tokenJson.access_token,
-      refreshToken: tokenJson.refresh_token,
-      expiresAt: typeof tokenJson.expires_in === "number" ? Date.now() + tokenJson.expires_in * 1e3 : void 0,
-      scope: tokenJson.scope || scope
-    };
-  } finally {
-    if (timer) clearTimeout(timer);
-    await new Promise((resolve) => server.close(() => resolve()));
+  } catch (err) {
+    await closeServer();
+    throw err;
   }
+  const expiresAt = Date.now() + timeoutMs;
+  const waitForToken = (async () => {
+    try {
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            new Error(
+              `\u7B49\u5F85\u7CFB\u7EDF\u6D4F\u89C8\u5668 OAuth \u6388\u6743\u8D85\u65F6\uFF08>${Math.round(timeoutMs / 1e3)} \u79D2\uFF09\uFF0C\u8BF7\u91CD\u65B0\u8C03\u7528 orbit_connect \u83B7\u53D6\u65B0\u7684\u6388\u6743\u94FE\u63A5\u3002`
+            )
+          );
+        }, timeoutMs);
+      });
+      const { code } = await Promise.race([callbackPromise, timeoutPromise]);
+      const body = new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        code_verifier: verifier,
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        resource: meta.mcpEndpoint
+      });
+      const tokenRes = await fetchImpl(meta.tokenEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json"
+        },
+        body: body.toString()
+      });
+      const tokenJson = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok || !tokenJson.access_token) {
+        throw new Error(
+          `\u6362\u53D6 Orbit \u8BBF\u95EE\u4EE4\u724C\u5931\u8D25\uFF1A${tokenJson.error_description || tokenJson.error || `HTTP ${tokenRes.status}`}`
+        );
+      }
+      return {
+        clientId,
+        accessToken: tokenJson.access_token,
+        refreshToken: tokenJson.refresh_token,
+        expiresAt: typeof tokenJson.expires_in === "number" ? Date.now() + tokenJson.expires_in * 1e3 : void 0,
+        scope: tokenJson.scope || scope
+      };
+    } finally {
+      await closeServer();
+    }
+  })();
+  const cancel = async () => {
+    rejectCallback(new OAuthSessionCancelledError());
+    await closeServer();
+  };
+  return {
+    authUrl: authUrlStr,
+    redirectUri,
+    clientId,
+    expiresAt,
+    browserOpened,
+    waitForToken,
+    cancel
+  };
+}
+async function performOAuthLogin(options) {
+  const session = await startOAuthLoginSession({
+    ...options,
+    openBrowser: options.openBrowser ?? true
+  });
+  return session.waitForToken;
 }
 async function refreshOAuthAccessToken(params) {
   const fetchImpl = params.fetchImpl ?? fetch;
@@ -14869,7 +14938,7 @@ var RemoteUnauthorizedError = class extends Error {
 var LOCAL_TOOLS = [
   {
     name: "orbit_connect",
-    description: "\u8FDE\u63A5\u5E76\u767B\u5F55\u5230\u6307\u5B9A\u7684 Orbit \u7814\u53D1\u534F\u4F5C\u5E73\u53F0\u5B9E\u4F8B\uFF08\u81EA\u52A8\u62C9\u8D77\u6D4F\u89C8\u5668\u5B8C\u6210 OAuth 2.1 \u6388\u6743\u5E76\u8BB0\u4F4F\u670D\u52A1\u5668\u5730\u5740\uFF09\u3002\u9996\u6B21\u4F7F\u7528\u3001\u767B\u5F55\u5931\u6548\u6216\u6DFB\u52A0\u65B0\u516C\u53F8/\u73AF\u5883\u5B9E\u4F8B\u65F6\u8C03\u7528\u3002",
+    description: "\u53D1\u8D77 Orbit \u7814\u53D1\u534F\u4F5C\u5E73\u53F0 OAuth 2.1 \u6388\u6743\u5E76\u7ACB\u5373\u8FD4\u56DE\u4E00\u6B21\u6027\u6388\u6743\u94FE\u63A5\uFF08authUrl\uFF09\uFF0C\u540C\u65F6\u5728\u540E\u53F0\u76D1\u542C\u672C\u5730\u56DE\u8C03\u3002AI \u5FC5\u987B\u76F4\u63A5\u628A authUrl \u53D1\u7ED9\u7528\u6237\uFF0C\u7531\u7528\u6237\u5728\u81EA\u5DF1\u7684\u7CFB\u7EDF\u6D4F\u89C8\u5668\uFF08Chrome/Edge/Safari\uFF09\u4E2D\u6253\u5F00\u5E76\u540C\u610F\u6388\u6743\uFF0C\u4E25\u7981\u4F7F\u7528 AI \u5185\u7F6E\u6D4F\u89C8\u5668\u4EE3\u5F00\u8BE5\u94FE\u63A5\u3002\u9996\u6B21\u4F7F\u7528\u3001\u767B\u5F55\u5931\u6548\u6216\u6DFB\u52A0\u65B0\u5B9E\u4F8B\u65F6\u8C03\u7528\u3002",
     inputSchema: {
       type: "object",
       properties: {
@@ -14884,11 +14953,15 @@ var LOCAL_TOOLS = [
         scope: {
           type: "string",
           description: '\u53EF\u9009\uFF1A\u8BF7\u6C42\u7684\u6743\u9650\u8303\u56F4\uFF0C\u9ED8\u8BA4 "read write"\uFF08\u7BA1\u7406\u5458\u53EF\u4F20 "read write admin"\uFF09'
+        },
+        openBrowser: {
+          type: "boolean",
+          description: "\u53EF\u9009\uFF1A\u662F\u5426\u5C1D\u8BD5\u81EA\u52A8\u62C9\u8D77\u672C\u5730\u7CFB\u7EDF\u6D4F\u89C8\u5668\uFF0C\u9ED8\u8BA4 false\uFF08\u63A8\u8350\u4FDD\u6301 false\uFF0C\u76F4\u63A5\u5C06 authUrl \u4EA4\u7ED9\u7528\u6237\u81EA\u884C\u6253\u5F00\uFF09"
         }
       }
     },
     annotations: {
-      title: "\u8FDE\u63A5\u5E76\u6388\u6743 Orbit \u5B9E\u4F8B",
+      title: "\u751F\u6210 Orbit \u6388\u6743\u94FE\u63A5\u5E76\u8FDE\u63A5",
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: true,
@@ -14990,6 +15063,8 @@ function createOrbitBridgeServer(options) {
   const clientName = options.clientName || env.ORBIT_CLIENT_NAME || "Orbit Official Plugin";
   const inFlightRefresh = /* @__PURE__ */ new Map();
   let rpcSeq = 1;
+  let pendingAuth = null;
+  let pendingAuthSeq = 0;
   const server = new Server(
     {
       name: "orbit-mcp",
@@ -15002,6 +15077,14 @@ function createOrbitBridgeServer(options) {
       }
     }
   );
+  server.onclose = () => {
+    if (pendingAuth?.status === "pending") {
+      const toCancel = pendingAuth;
+      pendingAuth = null;
+      void toCancel.cancel().catch(() => {
+      });
+    }
+  };
   function getActiveProfile() {
     const config2 = loadConfig(configPath);
     return resolveActiveProfile(config2, env);
@@ -15159,55 +15242,100 @@ function createOrbitBridgeServer(options) {
         const serverUrl = normalizeServerUrl(urlInput);
         const profileName = typeof args.profile === "string" && args.profile.trim() ? args.profile.trim() : deriveProfileName(serverUrl);
         const scope = typeof args.scope === "string" && args.scope.trim() ? args.scope.trim() : "read write";
-        const bundle = await performOAuthLogin({
+        const shouldOpenBrowser = args.openBrowser === true;
+        if (pendingAuth?.status === "pending") {
+          const prev = pendingAuth;
+          pendingAuth = null;
+          await prev.cancel().catch(() => {
+          });
+        }
+        const session = await startOAuthLoginSession({
           serverUrl,
           clientName,
           scope,
+          timeoutMs: options.authTimeoutMs,
+          openBrowser: shouldOpenBrowser,
           fetchImpl,
           openBrowserImpl
         });
-        const savedProfile = {
-          name: profileName,
+        const currentId = ++pendingAuthSeq;
+        const authRecord = {
+          id: currentId,
+          profileName,
           serverUrl,
-          clientId: bundle.clientId,
-          accessToken: bundle.accessToken,
-          refreshToken: bundle.refreshToken,
-          expiresAt: bundle.expiresAt,
-          scope: bundle.scope,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          scope,
+          authUrl: session.authUrl,
+          expiresAt: session.expiresAt,
+          status: "pending",
+          cancel: session.cancel
         };
-        upsertProfile(savedProfile, { setActive: true, configPath });
-        let remoteToolCount = 0;
-        let whoamiInfo = null;
-        try {
-          const [toolList, whoamiRes] = await Promise.all([
-            postRemoteRpc(savedProfile, "tools/list", {}),
-            postRemoteRpc(
-              savedProfile,
-              "tools/call",
-              { name: "whoami", arguments: {} }
-            )
-          ]);
-          remoteToolCount = Array.isArray(toolList?.tools) ? toolList.tools.length : 0;
-          const firstText = whoamiRes?.content?.[0]?.text;
-          if (firstText) {
-            try {
-              whoamiInfo = JSON.parse(firstText);
-            } catch {
-              whoamiInfo = firstText;
+        pendingAuth = authRecord;
+        void session.waitForToken.then(async (bundle) => {
+          const savedProfile = {
+            name: profileName,
+            serverUrl,
+            clientId: bundle.clientId,
+            accessToken: bundle.accessToken,
+            refreshToken: bundle.refreshToken,
+            expiresAt: bundle.expiresAt,
+            scope: bundle.scope,
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          };
+          upsertProfile(savedProfile, { setActive: true, configPath });
+          let remoteToolCount = 0;
+          let whoamiInfo = null;
+          try {
+            const [toolList, whoamiRes] = await Promise.all([
+              postRemoteRpc(savedProfile, "tools/list", {}),
+              postRemoteRpc(
+                savedProfile,
+                "tools/call",
+                { name: "whoami", arguments: {} }
+              )
+            ]);
+            remoteToolCount = Array.isArray(toolList?.tools) ? toolList.tools.length : 0;
+            const firstText = whoamiRes?.content?.[0]?.text;
+            if (firstText) {
+              try {
+                whoamiInfo = JSON.parse(firstText);
+              } catch {
+                whoamiInfo = firstText;
+              }
             }
+          } catch {
           }
-        } catch {
-        }
-        await notifyCapabilitiesChanged();
+          if (pendingAuth?.id === currentId) {
+            pendingAuth = {
+              ...authRecord,
+              status: "completed",
+              completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+              account: whoamiInfo,
+              remoteToolCount
+            };
+          }
+          await notifyCapabilitiesChanged();
+        }).catch((err) => {
+          if (err instanceof OAuthSessionCancelledError) {
+            return;
+          }
+          if (pendingAuth?.id === currentId) {
+            pendingAuth = {
+              ...authRecord,
+              status: "failed",
+              error: err instanceof Error ? err.message : String(err)
+            };
+          }
+        });
         return textResult({
-          connected: true,
+          status: "awaiting_user_authorization",
+          connected: false,
           profile: profileName,
           serverUrl,
-          scope: savedProfile.scope,
-          remoteToolCount,
-          account: whoamiInfo,
-          nextStep: "\u5DF2\u6210\u529F\u5B8C\u6210 OAuth 2.1 \u6388\u6743\u5E76\u63A8\u9001\u5DE5\u5177\u5217\u8868\u66F4\u65B0\u901A\u77E5\u3002\u5982\u679C\u5F53\u524D\u684C\u9762\u7AEF\u5BA2\u6237\u7AEF\u672A\u81EA\u52A8\u5237\u65B0\u5DE5\u5177\u5217\u8868\uFF08\u4F8B\u5982\u90E8\u5206\u7248\u672C Cursor\uFF09\uFF0C\u8BF7\u5237\u65B0/\u91CD\u8F7D\u4E00\u6B21 Orbit MCP \u670D\u52A1\uFF0C\u4E4B\u540E\u6BCF\u6B21\u542F\u52A8\u90FD\u5C06\u81EA\u52A8\u52A0\u8F7D\u5B8C\u6574\u5DE5\u5177\u96C6\u3002"
+          scope,
+          authUrl: session.authUrl,
+          expiresAt: new Date(session.expiresAt).toISOString(),
+          browserOpened: session.browserOpened,
+          instructions: "\u8BF7\u76F4\u63A5\u628A authUrl \u53D1\u7ED9\u7528\u6237\uFF0C\u8BF7\u7528\u6237\u5728\u81EA\u5DF1\u7684\u7CFB\u7EDF\u6D4F\u89C8\u5668\uFF08Chrome / Edge / Safari\uFF09\u4E2D\u6253\u5F00\u5E76\u70B9\u51FB\u300C\u540C\u610F\u6388\u6743\u5E76\u8FDE\u63A5\u300D\u3002\u4E25\u7981\u4F7F\u7528 Agent \u5185\u7F6E\u6D4F\u89C8\u5668\u6216\u81EA\u52A8\u5316\u6D4F\u89C8\u5668\u4EE3\u5F00\u8BE5\u94FE\u63A5\uFF01\u7528\u6237\u5728\u7CFB\u7EDF\u6D4F\u89C8\u5668\u540C\u610F\u6388\u6743\u540E\uFF0C\u672C\u5730\u8FDE\u63A5\u5668\u4F1A\u5728\u540E\u53F0\u81EA\u52A8\u5B8C\u6210\u6362\u7801\u3001\u5199\u5165\u51ED\u636E\u5E76\u63A8\u9001\u5DE5\u5177\u5217\u8868\u66F4\u65B0\u901A\u77E5\uFF1B\u7528\u6237\u5B8C\u6210\u6388\u6743\u540E\u8C03\u7528 orbit_connection_status \u786E\u8BA4\u6216\u76F4\u63A5\u4F7F\u7528 Orbit \u5DE5\u5177\u5373\u53EF\u3002"
         });
       }
       if (name === "orbit_connection_status") {
@@ -15236,6 +15364,20 @@ function createOrbitBridgeServer(options) {
             }
           }
         }
+        const pendingSummary = pendingAuth && pendingAuth.status !== "completed" ? {
+          status: pendingAuth.status,
+          profile: pendingAuth.profileName,
+          serverUrl: pendingAuth.serverUrl,
+          authUrl: pendingAuth.status === "pending" ? pendingAuth.authUrl : void 0,
+          expiresAt: new Date(pendingAuth.expiresAt).toISOString(),
+          error: pendingAuth.error
+        } : null;
+        let hint;
+        if (pendingSummary?.status === "pending") {
+          hint = "\u5F53\u524D\u6709\u4E00\u7B14\u5F85\u5B8C\u6210\u7684\u6D4F\u89C8\u5668\u6388\u6743\uFF0C\u8BF7\u76F4\u63A5\u5C06 pendingAuthorization.authUrl \u53D1\u7ED9\u7528\u6237\u5728\u7CFB\u7EDF\u6D4F\u89C8\u5668\u4E2D\u6253\u5F00\u5E76\u540C\u610F\u6388\u6743\uFF08\u4E0D\u8981\u7528\u5185\u7F6E\u6D4F\u89C8\u5668\u4EE3\u5F00\uFF09\u3002";
+        } else if (!active2?.accessToken) {
+          hint = "\u5F53\u524D\u5C1A\u672A\u767B\u5F55 Orbit\uFF0C\u8BF7\u8C03\u7528 orbit_connect \u5E76\u4F20\u5165\u4F60\u7684\u670D\u52A1\u5668\u5730\u5740\uFF08\u4F8B\u5982 https://orbit.your-company.com\uFF09\u3002";
+        }
         return textResult({
           configPath,
           activeProfile: active2 ? {
@@ -15248,6 +15390,7 @@ function createOrbitBridgeServer(options) {
             authenticated
           } : null,
           account,
+          pendingAuthorization: pendingSummary,
           savedProfiles: Object.values(config2.profiles).map((p) => ({
             name: p.name,
             serverUrl: p.serverUrl,
@@ -15256,7 +15399,7 @@ function createOrbitBridgeServer(options) {
             updatedAt: p.updatedAt
           })),
           diagnostic,
-          hint: !active2?.accessToken ? "\u5F53\u524D\u5C1A\u672A\u767B\u5F55 Orbit\uFF0C\u8BF7\u8C03\u7528 orbit_connect \u5E76\u4F20\u5165\u4F60\u7684\u670D\u52A1\u5668\u5730\u5740\uFF08\u4F8B\u5982 https://orbit.your-company.com\uFF09\u3002" : void 0
+          hint
         });
       }
       if (name === "orbit_switch_server") {
@@ -15272,6 +15415,12 @@ function createOrbitBridgeServer(options) {
         });
       }
       if (name === "orbit_logout") {
+        if (pendingAuth?.status === "pending") {
+          const prev = pendingAuth;
+          pendingAuth = null;
+          await prev.cancel().catch(() => {
+          });
+        }
         const target = typeof args.profile === "string" ? args.profile : void 0;
         const result = clearProfileCredentials(target, configPath);
         await notifyCapabilitiesChanged();
@@ -15300,7 +15449,7 @@ function createOrbitBridgeServer(options) {
 }
 
 // packages/orbit-mcp/src/index.ts
-var VERSION = true ? "1.5.1" : "1.5.1";
+var VERSION = true ? "1.5.2" : "1.5.2";
 function printHelp() {
   console.error(`Orbit Official MCP Connector v${VERSION}
 
@@ -15346,13 +15495,14 @@ async function runCli(argv) {
     const serverUrl = normalizeServerUrl(rawUrl);
     const profileName = parseFlag(argv, "--profile") || deriveProfileName(serverUrl);
     const scope = parseFlag(argv, "--scope") || "read write";
-    console.error(`\u6B63\u5728\u8FDE\u63A5 ${serverUrl} \u5E76\u6253\u5F00\u6D4F\u89C8\u5668\u8FDB\u884C OAuth 2.1 \u6388\u6743...`);
+    console.error(`\u6B63\u5728\u8FDE\u63A5 ${serverUrl} \u5E76\u51C6\u5907 OAuth 2.1 \u6388\u6743...`);
     const bundle = await performOAuthLogin({
       serverUrl,
       clientName: process.env.ORBIT_CLIENT_NAME || "Orbit Official Plugin (CLI)",
       scope,
+      openBrowser: true,
       onAuthUrl: (url) => {
-        console.error(`\u5982\u679C\u6D4F\u89C8\u5668\u672A\u81EA\u52A8\u6253\u5F00\uFF0C\u8BF7\u624B\u52A8\u8BBF\u95EE\uFF1A
+        console.error(`\u8BF7\u5728\u4F60\u7684\u7CFB\u7EDF\u6D4F\u89C8\u5668\u4E2D\u6253\u5F00\u4EE5\u4E0B\u94FE\u63A5\u5B8C\u6210\u6388\u6743\uFF1A
 ${url}
 `);
       }
