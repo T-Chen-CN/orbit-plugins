@@ -1,6 +1,6 @@
 {
   "name": "orbit",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Official Orbit (星轨协作) extension for Gemini CLI with zero-config OAuth 2.1 MCP bridge.",
   "contextFileName": "GEMINI.md",
   "mcpServers": {
