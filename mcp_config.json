@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "orbit": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const fs=require('fs'),os=require('os'),path=require('path'),{pathToFileURL}=require('url');const roots=[process.env.PLUGIN_ROOT,process.env.CLAUDE_PLUGIN_ROOT,path.join(os.homedir(),'.gemini','config','plugins','orbit'),path.join(os.homedir(),'.codex','plugins','orbit'),path.join(process.cwd(),'.agents','plugins','orbit')].filter(Boolean);const scanDirs=[path.join(os.homedir(),'.gemini','config','plugins'),path.join(os.homedir(),'.codex','plugins')];for(const d of scanDirs){try{for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.isDirectory())roots.push(path.join(d,e.name));}}catch{}}const entry=roots.map(r=>path.join(r,'dist','orbit-mcp.mjs')).find(f=>fs.existsSync(f));if(!entry){console.error('[orbit-mcp] Could not locate bundled dist/orbit-mcp.mjs');process.exit(1);}import(pathToFileURL(entry).href);"
+      ]
+    }
+  }
+}
