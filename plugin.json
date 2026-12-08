@@ -1,7 +1,7 @@
 {
   "name": "orbit",
   "displayName": "Orbit 星轨协作",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "description": "Connect to your team's self-hosted Orbit R&D platform: manage tasks, Gantt schedules, blockers, team workload, time reports, and explicit Git event attribution via OAuth 2.1.",
   "author": {
     "name": "Orbit Team",
