@@ -1,6 +1,6 @@
 {
   "name": "orbit",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "description": "Official Orbit (星轨协作) plugin: zero-config OAuth 2.1 MCP bridge, R&D workflow skills, rules, and slash commands.",
   "author": {
     "name": "Orbit Team",
